@@ -29,6 +29,7 @@ interface DeviceAuthLogger {
  *
  * Класс можно использовать целиком через [authorize] либо вызывать
  * [requestDeviceCode] и [pollDeviceToken] по отдельности.
+ * Диагностика запроса включает тип исключения без OAuth-параметров.
  */
 class YandexDeviceAuth internal constructor(
     private val clientId: String,
@@ -235,6 +236,7 @@ class YandexDeviceAuth internal constructor(
         }
     }
 
+    /** Выполняет запрос; тип ошибки виден даже в журнале без stacktrace и не раскрывает OAuth-данные. */
     private suspend fun postForm(
         url: String,
         fields: Map<String, String>
@@ -244,10 +246,10 @@ class YandexDeviceAuth internal constructor(
         } catch (error: CancellationException) {
             throw error
         } catch (error: IOException) {
-            logger.error(TAG,"[postForm] Ошибка сети", error)
+            logger.error(TAG,"[postForm] Ошибка сети: ${error.javaClass.simpleName}", error)
             DeviceAuthResult.Failure(DeviceAuthError.Network(error))
         } catch (error: Exception) {
-            logger.error(TAG,"[postForm] Не удалось выполнить запрос", error)
+            logger.error(TAG,"[postForm] Не удалось выполнить запрос: ${error.javaClass.simpleName}", error)
             DeviceAuthResult.Failure(DeviceAuthError.Network(error))
         }
     }
