@@ -7,6 +7,7 @@ import com.yellastrodev.yamusicsdk.network.YamHttpRequest
 import com.yellastrodev.yamusicsdk.network.YamResponseDecoder
 import com.yellastrodev.yamusicsdk.network.YamResult
 import com.yellastrodev.yamusicsdk.network.YamTransport
+import com.yellastrodev.yamusicsdk.network.YamRetryPolicy
 import kotlinx.serialization.builtins.ListSerializer
 import org.xml.sax.InputSource
 import java.io.OutputStream
@@ -14,10 +15,12 @@ import java.io.StringReader
 import java.security.MessageDigest
 import javax.xml.parsers.DocumentBuilderFactory
 
+/** Получение аудиоссылок и контента независимо от паузы пользовательского API после 429. */
 internal class DownloadApi(
     private val transport: YamTransport,
     private val contentTransport: YamContentTransport
 ) {
+    /** Получает параметры аудио без ожидания общей паузы API. */
     suspend fun downloadInfo(trackId: String): YamResult<List<DownloadInfo>> {
         if (trackId.isBlank()) {
             return invalidResponse("trackId не должен быть пустым")
@@ -26,7 +29,8 @@ internal class DownloadApi(
             val response = transport.execute(
                 YamHttpRequest(
                     method = YamHttpMethod.GET,
-                    path = "/tracks/$trackId/download-info"
+                    path = "/tracks/$trackId/download-info",
+                    retryPolicy = YamRetryPolicy.AUDIO,
                 )
             )
         ) {

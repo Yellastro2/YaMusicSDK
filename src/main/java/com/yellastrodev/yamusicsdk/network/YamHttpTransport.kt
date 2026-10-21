@@ -34,12 +34,14 @@ internal sealed interface YamHttpBody {
     data class Json(val value: String) : YamHttpBody
 }
 
+/** Запрос API с явно заданной политикой повторов для изменяющих операций и аудио. */
 internal data class YamHttpRequest(
     val method: YamHttpMethod,
     val path: String,
     val query: Map<String, String> = emptyMap(),
     val body: YamHttpBody? = null,
-    val requiresAuthorization: Boolean = true
+    val requiresAuthorization: Boolean = true,
+    val retryPolicy: YamRetryPolicy = if (method == YamHttpMethod.GET) YamRetryPolicy.READ else YamRetryPolicy.ONCE,
 )
 
 internal data class YamHttpResponse(
@@ -81,6 +83,7 @@ internal fun interface YamContentTransport {
 /**
  * Внутренний OkHttp transport: подключение до 3с, отсутствие данных до 5с.
  * Логирует только метод, путь, статус и время без тела и токена.
+ * Координирует общую паузу API после 429; аудио использует независимый путь.
  */
 internal class YamHttpTransport(
     private val accessToken: () -> String,
@@ -90,6 +93,8 @@ internal class YamHttpTransport(
     connectionFactory: YamConnectionFactory = YamConnectionFactory(),
     private val logger: YamLogger
 ) : YamTransport, YamContentTransport, AutoCloseable {
+
+    private val rateLimiter = YamRateLimiter(logger)
 
     @Volatile
     private var clients =
@@ -136,10 +141,26 @@ internal class YamHttpTransport(
         return clients.regular.newCall(request).readAudioRange(start, length, onHeaders, onBytes)
     }
 
-    override suspend fun execute(
-        request: YamHttpRequest
+    /** Применяет общую паузу и повторы по политике запроса, отменяемо ожидая разрешения. */
+    override suspend fun execute(request: YamHttpRequest): YamResult<YamHttpResponse> =
+        withContext(Dispatchers.IO) {
+            val token = accessToken()
+            if (request.requiresAuthorization && token.isBlank()) {
+                return@withContext executeOnce(request, token) { }
+            }
+            rateLimiter.execute(request, token) { onLimited ->
+                if (request.requiresAuthorization && accessToken() != token) {
+                    YamResult.Failure(YamError.Unauthorized)
+                } else executeOnce(request, token, onLimited)
+            }
+        }
+
+    /** Выполняет одну API-попытку и передаёт Retry-After общему координатору при 429. */
+    private suspend fun executeOnce(
+        request: YamHttpRequest,
+        token: String,
+        onLimited: (String?) -> Unit,
     ): YamResult<YamHttpResponse> = withContext(Dispatchers.IO) {
-        val token = accessToken()
         if (request.requiresAuthorization && token.isBlank()) {
             logger.warning(
                 TAG,
@@ -172,6 +193,7 @@ internal class YamHttpTransport(
                     .execute()
                     .use { response ->
                         val statusCode = response.code
+                        if (statusCode == 429) onLimited(response.header("Retry-After"))
                         val responseBody = response.body?.string().orEmpty()
                         val elapsedMs = (System.nanoTime() - startedAt) / NANOS_IN_MILLISECOND
                         logger.debug(

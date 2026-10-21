@@ -8,17 +8,20 @@ import com.yellastrodev.yamusicsdk.network.YamHttpRequest
 import com.yellastrodev.yamusicsdk.network.YamResponseDecoder
 import com.yellastrodev.yamusicsdk.network.YamResult
 import com.yellastrodev.yamusicsdk.network.YamTransport
+import com.yellastrodev.yamusicsdk.network.YamRetryPolicy
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import java.math.BigDecimal
 import java.time.Instant
 
+/** Читает метаданные треков и отправляет статистику без накопления событий при 429. */
 internal class TrackApi(
     private val transport: YamTransport,
     private val currentIsoTimestamp: () -> String = {
         Instant.now().toString()
     }
 ) {
+    /** Читает метаданные через POST; безопасные повторы чтения разрешены после 429. */
     suspend fun tracks(
         trackIds: List<String>,
         withPositions: Boolean = true
@@ -36,6 +39,7 @@ internal class TrackApi(
                 YamHttpRequest(
                     method = YamHttpMethod.POST,
                     path = "/tracks",
+                    retryPolicy = YamRetryPolicy.READ,
                     body = YamHttpBody.Form(
                         mapOf(
                             "track-ids" to trackIds.joinToString(","),
@@ -53,7 +57,7 @@ internal class TrackApi(
         }
     }
 
-    /** Отправляет состояние обычного воспроизведения по контракту Python SDK. */
+    /** Отправляет состояние один раз; во время ограничения API событие пропускается. */
     suspend fun playAudio(request: PlayAudioRequest): YamResult<Unit> {
         validatePlayAudioRequest(request)?.let { return it }
 
@@ -79,6 +83,7 @@ internal class TrackApi(
                 YamHttpRequest(
                     method = YamHttpMethod.POST,
                     path = "/play-audio",
+                    retryPolicy = YamRetryPolicy.EVENT,
                     body = YamHttpBody.Form(fields)
                 )
             )

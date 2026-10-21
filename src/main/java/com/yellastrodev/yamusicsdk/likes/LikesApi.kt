@@ -8,8 +8,10 @@ import com.yellastrodev.yamusicsdk.network.YamHttpRequest
 import com.yellastrodev.yamusicsdk.network.YamResponseDecoder
 import com.yellastrodev.yamusicsdk.network.YamResult
 import com.yellastrodev.yamusicsdk.network.YamTransport
+import com.yellastrodev.yamusicsdk.network.YamRetryPolicy
 import kotlinx.serialization.json.JsonObject
 
+/** Чтение лайков и подтверждённые сервером реакции с ограниченными повторами после 429. */
 internal class LikesApi(
     private val transport: YamTransport
 ) {
@@ -60,6 +62,7 @@ internal class LikesApi(
         trackId: String,
     ): YamResult<LikeActionResult> = trackAction(userId, trackId, "dislikes", true)
 
+    /** Повторяет только явный отказ 429; сетевые ошибки изменения реакции не повторяются. */
     private suspend fun trackAction(
         userId: String,
         trackId: String,
@@ -76,6 +79,7 @@ internal class LikesApi(
                 YamHttpRequest(
                     method = YamHttpMethod.POST,
                     path = "/users/$userId/$collection/tracks/$action",
+                    retryPolicy = YamRetryPolicy.REACTION,
                     body = YamHttpBody.Form(
                         mapOf("track-ids" to trackId)
                     )

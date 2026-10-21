@@ -7,6 +7,7 @@ import com.yellastrodev.yamusicsdk.network.YamHttpRequest
 import com.yellastrodev.yamusicsdk.network.YamResponseDecoder
 import com.yellastrodev.yamusicsdk.network.YamResult
 import com.yellastrodev.yamusicsdk.network.YamTransport
+import com.yellastrodev.yamusicsdk.network.YamRetryPolicy
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.math.BigDecimal
 
+/** API станций; фидбек не накапливается и не повторяется после ограничения 429. */
 internal class RotorApi(
     private val transport: YamTransport,
     private val timestampSeconds: () -> Double = {
@@ -187,6 +189,7 @@ internal class RotorApi(
         }
     }
 
+    /** Отправляет событие один раз либо пропускает его во время общей паузы API. */
     private suspend fun sendFeedback(
         station: String,
         body: YamHttpBody.Json,
@@ -197,6 +200,7 @@ internal class RotorApi(
                 YamHttpRequest(
                     method = YamHttpMethod.POST,
                     path = "/rotor/station/$station/feedback",
+                    retryPolicy = YamRetryPolicy.EVENT,
                     query = batchId
                         ?.let { mapOf("batch-id" to it) }
                         .orEmpty(),
