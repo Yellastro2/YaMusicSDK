@@ -13,6 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** Проверяет транспорт и чтение полных и неполных записей треков. */
 class TrackApiTest {
 
     @Test
@@ -53,11 +54,12 @@ class TrackApiTest {
         )
     }
 
+    /** Запись без идентификатора остаётся ошибкой, а не превращается в выдуманный трек. */
     @Test
     fun malformedTrackReturnsInvalidResponse() = runBlocking {
         val transport = FakeTransport(
             YamResult.Success(
-                YamHttpResponse(200, """{"result":[{"id":"10"}]}""")
+                YamHttpResponse(200, """{"result":[{"title":"Без ID"}]}""")
             )
         )
 
@@ -65,6 +67,24 @@ class TrackApiTest {
 
         assertTrue(result is YamResult.Failure)
         assertTrue((result as YamResult.Failure).error is YamError.InvalidResponse)
+    }
+
+    /** Неполные записи и null в необязательной метадате не отбрасывают соседние треки или их порядок. */
+    @Test
+    fun incompleteTracksKeepBatchOrder() = runBlocking {
+        val transport = FakeTransport(YamResult.Success(YamHttpResponse(200, """
+            {"result":[
+              {"id":"10","title":"Обычный","available":true,"artists":[],"albums":[]},
+              {"id":20},
+              {"id":"30","title":null,"available":false,"artists":null,"albums":null}
+            ]}
+        """.trimIndent())))
+        val result = TrackApi(transport).tracks(listOf("10", "20", "30"))
+        assertTrue(result is YamResult.Success)
+        val tracks = (result as YamResult.Success).value
+        assertEquals(listOf("10", "20", "30"), tracks.map { it.id })
+        assertTrue(tracks.first().available)
+        assertTrue(tracks.drop(1).all { it.title.isEmpty() && !it.available && it.artists.isEmpty() })
     }
 
     @Test

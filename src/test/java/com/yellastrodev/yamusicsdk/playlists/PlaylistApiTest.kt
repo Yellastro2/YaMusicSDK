@@ -13,7 +13,25 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** Проверяет плейлисты, включая неполные вложенные записи треков. */
 class PlaylistApiTest {
+
+    /** Отсутствующее название одного трека не мешает прочитать состав плейлиста. */
+    @Test
+    fun playlistKeepsIncompleteTracks() = runBlocking {
+        val body = playlistJson().replace("\"tracks\":[]", """
+            "tracks":[
+              {"id":"10","track":{"id":"10","title":"Обычный","available":true,"artists":[],"albums":[]}},
+              {"id":"20","track":{"id":"20","available":false}}
+            ]
+        """.trimIndent())
+        val result = PlaylistApi(FakeTransport(successResponse(body))).playlist("100", "7")
+        assertTrue(result is YamResult.Success)
+        val details = (result as YamResult.Success).value
+        assertEquals(listOf("10", "20"), details.tracks.map { it.id })
+        assertEquals("", details.tracks.last().title)
+        assertTrue(!details.tracks.last().available)
+    }
 
     @Test
     fun playlistDecodesMetadataAndTracksFromOneResult() = runBlocking {
