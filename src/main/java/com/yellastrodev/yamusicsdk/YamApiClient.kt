@@ -5,6 +5,7 @@ import com.yellastrodev.yamusicsdk.account.AccountStatus
 import com.yellastrodev.yamusicsdk.albums.AlbumApi
 import com.yellastrodev.yamusicsdk.artists.ArtistApi
 import com.yellastrodev.yamusicsdk.artists.ArtistBriefInfo
+import com.yellastrodev.yamusicsdk.artists.ArtistTracksPage
 import com.yellastrodev.yamusicsdk.covers.CoverApi
 import com.yellastrodev.yamusicsdk.download.DownloadApi
 import com.yellastrodev.yamusicsdk.download.DownloadInfo
@@ -243,6 +244,13 @@ class YamApiClient(
     /** Возвращает профиль артиста, его популярные треки и статистику аудитории. */
     suspend fun artistBriefInfo(artistId: Int): YamResult<ArtistBriefInfo> =
         artistApi.briefInfo(artistId)
+
+    /** Возвращает страницу треков артиста с нумерацией страниц от нуля. */
+    suspend fun artistTracks(
+        artistId: Int,
+        page: Int,
+        pageSize: Int = 20,
+    ): YamResult<ArtistTracksPage> = artistApi.tracks(artistId, page, pageSize)
 
     /** Выполняет поиск по Яндекс Музыке и возвращает типизированные известные разделы выдачи. */
     suspend fun search(

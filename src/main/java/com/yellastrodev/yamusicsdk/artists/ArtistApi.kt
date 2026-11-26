@@ -35,4 +35,31 @@ internal class ArtistApi(
             is YamResult.Failure -> response
         }
     }
+
+    /** Загружает одну страницу полного списка треков артиста. */
+    suspend fun tracks(artistId: Int, page: Int, pageSize: Int): YamResult<ArtistTracksPage> {
+        if (artistId <= 0 || page < 0 || pageSize <= 0) {
+            return YamResult.Failure(
+                YamError.InvalidResponse(
+                    IllegalArgumentException("Некорректный артист, номер или размер страницы"),
+                ),
+            )
+        }
+
+        return when (
+            val response = transport.execute(
+                YamHttpRequest(
+                    method = YamHttpMethod.GET,
+                    path = "/artists/$artistId/tracks",
+                    query = mapOf("page" to page.toString(), "page-size" to pageSize.toString()),
+                ),
+            )
+        ) {
+            is YamResult.Success -> YamResponseDecoder.decodeResult(
+                response.value,
+                ArtistTracksPage.serializer(),
+            )
+            is YamResult.Failure -> response
+        }
+    }
 }
